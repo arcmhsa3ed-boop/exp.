@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام تتبع المصروفات المشترك</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'Noto Sans', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* تخصيص بسيط لإظهار الخط العربي بشكل أفضل */
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f7fafc; /* لون خلفية فاتح */
+        }
+        .container {
+            max-width: 768px;
+        }
+        /* تصميم زر رئيسي جذاب */
+        .btn-primary {
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .btn-primary:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-6">
+    <div id="app" class="container mx-auto">
+
+        <!-- قسم المصادقة (شاشة الدخول) -->
+        <section id="auth-section" class="bg-white p-6 rounded-xl shadow-lg mb-8 border-t-4 border-indigo-500">
+            <h2 class="text-3xl font-bold text-gray-800 mb-4">تسجيل الدخول</h2>
+            <p class="text-sm text-gray-500 mb-4 p-2 bg-gray-50 rounded-lg">
+                للدخول، استخدم أحد أسماء المستخدمين وكلمات المرور الثابتة:
+                <br>
+                <span class="font-semibold text-indigo-600">الإداري (الذي يرى السجل):</span> medo1000 (كلمة المرور: 654321)
+                <br>
+                <span class="font-semibold text-indigo-600">المستخدمين (الذين يسجلون فقط):</span> user2000, user3000, user4000 (كلمة المرور: 123456)
+            </p>
+            <form id="auth-form" class="space-y-4">
+                <div>
+                    <label for="auth-username" class="block text-sm font-medium text-gray-700 mb-1">اسم المستخدم</label>
+                    <input type="text" id="auth-username" required
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                           placeholder="أدخل اسم المستخدم (مثال: medo1000)">
+                </div>
+                <div>
+                    <label for="auth-password" class="block text-sm font-medium text-gray-700 mb-1">كلمة المرور</label>
+                    <input type="password" id="auth-password" required minlength="6" maxlength="20"
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                           placeholder="أدخل كلمة المرور">
+                </div>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button type="button" id="login-button"
+                            class="btn-primary w-full bg-indigo-600 text-white p-3 rounded-lg font-semibold hover:bg-indigo-700 disabled:opacity-50">
+                        تسجيل الدخول
+                    </button>
+                </div>
+            </form>
+            <div id="auth-message-box" class="mt-4 p-3 hidden rounded-lg text-sm font-medium text-center"></div>
+        </section>
+
+        <!-- المحتوى الرئيسي للتطبيق (يظهر بعد المصادقة) -->
+        <div id="main-app" class="hidden">
+            <header class="mb-8 p-4 bg-white rounded-xl shadow-lg border-t-4 border-indigo-500">
+                <h1 class="text-3xl font-bold text-gray-800 mb-2">نظام تتبع المصروفات المشترك</h1>
+                <p class="text-gray-600">سجل مصروفاتك وشاركها مع الآخرين في الوقت الفعلي.</p>
+                <div id="auth-status" class="mt-3 text-sm text-gray-500 flex flex-col sm:flex-row sm:items-center justify-between">
+                    <span class="font-medium">
+                        هويتك الحالية:
+                        <code id="user-id-display" class="bg-gray-100 px-2 py-1 rounded-md text-xs truncate max-w-full sm:mr-2 font-bold text-gray-700">...</code>
+                    </span>
+                    <button id="logout-button" class="mt-2 sm:mt-0 text-sm font-medium text-red-500 hover:text-red-700 p-2 rounded-lg border border-red-300">تسجيل الخروج</button>
+                </div>
+            </header>
+
+            <!-- قسم إضافة مصروف جديد (مرئي للجميع) -->
+            <section class="bg-white p-6 rounded-xl shadow-lg mb-8">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4 border-b pb-2">إضافة مصروف جديد</h2>
+                <form id="expense-form" class="space-y-4">
+                    <div>
+                        <label for="amount" class="block text-sm font-medium text-gray-700 mb-1">المبلغ (بالعملة المحلية)</label>
+                        <input type="number" id="amount" required min="0.01" step="0.01"
+                               class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                               placeholder="أدخل المبلغ (مثال: 50.75)">
+                    </div>
+                    <div>
+                        <label for="description" class="block text-sm font-medium text-gray-700 mb-1">الوصف</label>
+                        <input type="text" id="description" required maxlength="100"
+                               class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                               placeholder="ماذا اشتريت؟ (مثال: فاتورة كهرباء)">
+                    </div>
+
+                    <!-- حقل مركز التكلفة المعدل ليصبح قائمة منسدلة -->
+                    <div>
+                        <label for="costCenter" class="block text-sm font-medium text-gray-700 mb-1">مركز التكلفة</label>
+                        <select id="costCenter" required
+                                class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                            <option value="العاصمة">العاصمة</option>
+                            <option value="هليوبليس">هليوبليس</option>
+                            <option value="أخرى">أخرى</option>
+                        </select>
+                    </div>
+
+                    <!-- حقل إدخال لمركز التكلفة الجديد (يظهر فقط عند اختيار "أخرى") -->
+                    <div id="new-cost-center-container" class="hidden">
+                        <label for="newCostCenter" class="block text-sm font-medium text-gray-700 mb-1">حدد مركز التكلفة الجديد</label>
+                        <input type="text" id="newCostCenter" maxlength="50" disabled
+                                class="w-full p-3 border border-gray-300 rounded-lg focus:ring-yellow-500 focus:border-yellow-500"
+                                placeholder="أدخل اسم المركز الجديد">
+                    </div>
+
+                    <!-- حقل تاريخ المصروف الجديد -->
+                    <div>
+                        <label for="expenseDate" class="block text-sm font-medium text-gray-700 mb-1">تاريخ المصروف</label>
+                        <input type="date" id="expenseDate" required
+                               class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+
+                    <button type="submit" id="submit-button"
+                            class="btn-primary w-full bg-indigo-600 text-white p-3 rounded-lg font-semibold hover:bg-indigo-700 disabled:opacity-50">
+                        تسجيل المصروف
+                    </button>
+                </form>
+                <div id="message-box" class="mt-4 p-3 hidden rounded-lg text-sm font-medium"></div>
+            </section>
+
+            <!-- قسم إجمالي المصروفات والقائمة (مرئي للإداري فقط) -->
+            <section id="expenses-list-section" class="bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4 border-b pb-2">سجل المصروفات المشترك</h2>
+
+                <!-- إجمالي المصروفات الكلي -->
+                <div class="bg-indigo-100 p-4 rounded-lg mb-6 flex justify-between items-center shadow-inner">
+                    <span class="text-lg font-bold text-indigo-800">إجمالي المصروفات الكلي:</span>
+                    <span id="total-expenses" class="text-2xl font-extrabold text-indigo-800">0.00</span>
+                </div>
+
+                <!-- تجميع المصروفات حسب مركز التكلفة -->
+                <div class="mb-6">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-3 border-b pb-1">إجمالي التكلفة حسب المركز</h3>
+                    <div id="cost-center-summary" class="space-y-2">
+                        <!-- سيتم عرض التجميعات هنا -->
+                        <p class="text-center text-gray-500">لا توجد مراكز تكلفة مسجلة بعد.</p>
+                    </div>
+                </div>
+
+                <!-- قائمة المصروفات -->
+                <div id="expenses-list" class="space-y-3">
+                    <p id="loading-message" class="text-center text-gray-500">جاري تحميل المصروفات...</p>
+                    <!-- سيتم عرض المصروفات هنا بواسطة JavaScript -->
+                </div>
+
+                <div id="no-expenses" class="hidden text-center text-gray-500 p-6 border border-dashed rounded-lg mt-4">
+                    لا توجد مصروفات مسجلة بعد. كن أول من يسجل مصروفًا!
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Firebase Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            signInWithCustomToken,
+            onAuthStateChanged,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            addDoc,
+            query,
+            onSnapshot,
+            orderBy,
+            serverTimestamp,
+            setLogLevel
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // إعداد المتغيرات العامة المطلوبة من بيئة العمل
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId = null;
+        let currentUsername = null;
+        let currentUserRole = null;
+        let unsubscribeFromExpenses = null; // لتخزين وظيفة إيقاف الاستماع
+
+        const EXPENSES_COLLECTION_PATH = `/artifacts/${appId}/public/data/expenses`;
+        const SESSION_KEY = 'fixed_user_session';
+
+        // ** قائمة المستخدمين الثابتة **
+        const FIXED_USERS = {
+            "medo1000": { password: "654321", role: "admin" },
+            "user2000": { password: "123456", role: "user" },
+            "user3000": { password: "123456", role: "user" },
+            "user4000": { password: "123456", role: "user" },
+        };
+
+
+        // عناصر واجهة المستخدم للمصادقة
+        const authSection = document.getElementById('auth-section');
+        const mainApp = document.getElementById('main-app');
+        const authUsernameInput = document.getElementById('auth-username');
+        const authPasswordInput = document.getElementById('auth-password');
+        const loginButton = document.getElementById('login-button');
+        const logoutButton = document.getElementById('logout-button');
+        const authMessageBox = document.getElementById('auth-message-box');
+
+        // عناصر واجهة المستخدم للتطبيق الرئيسي
+        const form = document.getElementById('expense-form');
+        const amountInput = document.getElementById('amount');
+        const descriptionInput = document.getElementById('description');
+        // هنا costCenterInput هو الآن عنصر القائمة المنسدلة (select)
+        const costCenterInput = document.getElementById('costCenter');
+        const expenseDateInput = document.getElementById('expenseDate');
+
+        // العناصر الجديدة للتحكم في مركز التكلفة الإضافي
+        const newCostCenterContainer = document.getElementById('new-cost-center-container');
+        const newCostCenterInput = document.getElementById('newCostCenter');
+
+        const submitButton = document.getElementById('submit-button');
+        const expensesList = document.getElementById('expenses-list');
+        const totalExpensesDisplay = document.getElementById('total-expenses');
+        const loadingMessage = document.getElementById('loading-message');
+        const noExpensesMessage = document.getElementById('no-expenses');
+        const messageBox = document.getElementById('message-box');
+        const userIdDisplay = document.getElementById('user-id-display');
+        const expensesListSection = document.getElementById('expenses-list-section');
+        const costCenterSummary = document.getElementById('cost-center-summary');
+
+        /**
+         * دالة مساعدة لتعيين التاريخ الافتراضي (اليوم) في حقل التاريخ
+         */
+        function setTodayDate() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0'); // الشهر يبدأ من 0
+            const dd = String(today.getDate()).padStart(2, '0');
+            expenseDateInput.value = `${yyyy}-${mm}-${dd}`;
+        }
+
+        /**
+         * عرض رسائل الحالة (نجاح/خطأ) في صندوق الرسائل
+         * @param {HTMLElement} box - صندوق الرسائل (auth-message-box أو message-box)
+         * @param {string} message - الرسالة المراد عرضها
+         * @param {'success'|'error'} type - نوع الرسالة لتحديد اللون
+         */
+        function showStatusMessage(box, message, type) {
+            box.textContent = message;
+            box.classList.remove('hidden', 'bg-red-100', 'text-red-800', 'bg-green-100', 'text-green-800');
+
+            if (type === 'error') {
+                box.classList.add('bg-red-100', 'text-red-800');
+            } else if (type === 'success') {
+                box.classList.add('bg-green-100', 'text-green-800');
+            }
+
+            setTimeout(() => {
+                box.classList.add('hidden');
+            }, 5000);
+        }
+
+        /**
+         * تبديل عرض حقل إدخال مركز التكلفة الجديد بناءً على اختيار القائمة المنسدلة ودور المستخدم
+         */
+        function toggleNewCostCenterInput() {
+            const selectedValue = costCenterInput.value;
+            const isOtherSelected = selectedValue === 'أخرى';
+            const isAdmin = currentUserRole === 'admin';
+
+            if (isOtherSelected) {
+                newCostCenterContainer.classList.remove('hidden');
+                newCostCenterInput.required = true;
+
+                if (isAdmin) {
+                    // الإداري: يمكنه الإدخال
+                    newCostCenterInput.disabled = false;
+                    newCostCenterInput.classList.remove('bg-gray-100');
+                    newCostCenterInput.placeholder = "أدخل اسم المركز الجديد";
+                } else {
+                    // المستخدم العادي: لا يمكنه الإدخال، ولكن يجب أن نأخذ قيمة 'أخرى'
+                    newCostCenterInput.disabled = true;
+                    newCostCenterInput.value = ''; // مسح القيمة لضمان استخدام 'أخرى'
+                    newCostCenterInput.classList.add('bg-gray-100'); // لإظهاره كغير قابل للتعديل
+                    newCostCenterInput.placeholder = "غير مسموح بإضافة مركز تكلفة جديد (للمدراء فقط)";
+                }
+            } else {
+                newCostCenterContainer.classList.add('hidden');
+                newCostCenterInput.required = false;
+                newCostCenterInput.disabled = true;
+                newCostCenterInput.value = ''; // مسح القيمة عند إخفاء الحقل
+            }
+        }
+
+        /**
+         * تعيين حالة المستخدم المحلي ومزامنتها مع UI
+         */
+        function setSimulatedUser(username, role) {
+            currentUsername = username;
+            currentUserRole = role;
+            userId = username; // استخدام اسم المستخدم كـ UID في Firestore
+            localStorage.setItem(SESSION_KEY, JSON.stringify({ username, role }));
+
+            // تحديث واجهة المستخدم لإظهار التطبيق الرئيسي
+            const roleDisplay = role === 'admin' ? 'إداري (Admin)' : 'مستخدم (User)';
+            userIdDisplay.textContent = `${username} (${roleDisplay})`;
+            authSection.classList.add('hidden');
+            mainApp.classList.remove('hidden');
+
+            // منطق إظهار/إخفاء سجل المصروفات بناءً على دور المستخدم
+            if (role === 'admin') {
+                expensesListSection.classList.remove('hidden'); // الإداري يرى القائمة
+                listenForExpenses(); // الإداري يبدأ الاستماع للبيانات
+            } else {
+                expensesListSection.classList.add('hidden'); // المستخدم العادي يخفي القائمة
+                if (unsubscribeFromExpenses) {
+                     unsubscribeFromExpenses(); // تأكد من إيقاف الاستماع إذا كان يعمل
+                     unsubscribeFromExpenses = null;
+                }
+            }
+            // عند الدخول، قم بتعيين التاريخ الافتراضي
+            setTodayDate();
+            // عند الدخول، قم بتهيئة حقل مركز التكلفة الإضافي
+            toggleNewCostCenterInput();
+        }
+
+        /**
+         * مسح حالة المستخدم المحلي
+         */
+        function clearSimulatedUser() {
+            currentUsername = null;
+            currentUserRole = null;
+            userId = null;
+            localStorage.removeItem(SESSION_KEY);
+
+            // تحديث واجهة المستخدم لإظهار شاشة الدخول
+            userIdDisplay.textContent = 'غير مصادق';
+            mainApp.classList.add('hidden');
+            authSection.classList.remove('hidden');
+
+            // التأكد من إيقاف الاستماع ومسح القائمة عند تسجيل الخروج
+            if (unsubscribeFromExpenses) {
+                unsubscribeFromExpenses();
+                unsubscribeFromExpenses = null;
+            }
+            expensesListSection.classList.add('hidden');
+
+            expensesList.innerHTML = '';
+            totalExpensesDisplay.textContent = '0.00';
+            costCenterSummary.innerHTML = '<p class="text-center text-gray-500">لا توجد مراكز تكلفة مسجلة بعد.</p>';
+            loadingMessage.classList.add('hidden');
+            noExpensesMessage.classList.add('hidden');
+            // مسح حقول الدخول لطلب بيانات جديدة في المرة القادمة
+            authUsernameInput.value = '';
+            authPasswordInput.value = '';
+
+            // تهيئة UI عند الخروج
+            toggleNewCostCenterInput();
+        }
+
+        /**
+         * تهيئة Firebase والمصادقة المحلية (المحاكاة)
+         */
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                console.error("Firebase configuration is missing.");
+                showStatusMessage(authMessageBox, "خطأ: إعدادات Firebase غير متوفرة.", 'error');
+                return;
+            }
+
+            try {
+                setLogLevel('debug');
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // 1. محاولة استعادة الجلسة المحلية (للمستخدمين الثابتين)
+                const storedSession = localStorage.getItem(SESSION_KEY);
+                if (storedSession) {
+                    const { username, role } = JSON.parse(storedSession);
+                    setSimulatedUser(username, role);
+                    return;
+                }
+
+                // 2. إذا كان هناك توكن مصادقة خاص بالبيئة (للتوافق مع Canvas)
+                if (initialAuthToken && !auth.currentUser) {
+                     await signInWithCustomToken(auth, initialAuthToken).catch(e => {
+                        console.warn("Custom token sign-in failed, proceeding to manual login:", e);
+                    });
+                }
+
+                // في حال عدم وجود جلسة محاكاة أو مصادقة من Firebase، نعرض شاشة الدخول
+                clearSimulatedUser();
+
+
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+                showStatusMessage(authMessageBox, `خطأ في التهيئة: ${error.message}`, 'error');
+            }
+        }
+
+        /**
+         * معالجة تسجيل الدخول (محاكاة)
+         */
+        function handleLogin() {
+            const username = authUsernameInput.value.trim();
+            const password = authPasswordInput.value;
+
+            const user = FIXED_USERS[username];
+
+            if (user && user.password === password) {
+                showStatusMessage(authMessageBox, "تم تسجيل الدخول بنجاح!", 'success');
+                setSimulatedUser(username, user.role);
+            } else {
+                showStatusMessage(authMessageBox, "خطأ: اسم المستخدم أو كلمة المرور غير صحيحة.", 'error');
+            }
+        }
+
+        /**
+         * معالجة تسجيل الخروج (محاكاة)
+         */
+        function handleLogout() {
+            clearSimulatedUser();
+            showStatusMessage(authMessageBox, "تم تسجيل الخروج بنجاح.", 'success');
+        }
+
+        /**
+         * معالجة إرسال نموذج المصروف
+         */
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const amount = parseFloat(amountInput.value);
+            const description = descriptionInput.value.trim();
+            const expenseDate = expenseDateInput.value; // جلب قيمة التاريخ
+
+            // ** منطق تحديد مركز التكلفة الصحيح **
+            let costCenter = costCenterInput.value.trim();
+            const isOtherSelected = costCenter === 'أخرى';
+            const isAdmin = currentUserRole === 'admin';
+
+            if (isOtherSelected && isAdmin) {
+                // الإداري اختار 'أخرى'، نأخذ القيمة من الحقل الجديد
+                costCenter = newCostCenterInput.value.trim();
+                if (!costCenter) {
+                    showStatusMessage(messageBox, "الرجاء إدخال اسم مركز التكلفة الجديد.", 'error');
+                    return;
+                }
+            } else if (isOtherSelected && !isAdmin) {
+                // المستخدم العادي اختار 'أخرى'، يتم حفظ 'أخرى' فقط
+                costCenter = 'أخرى';
+            }
+            // إذا لم يتم اختيار 'أخرى'، يتم استخدام قيمة القائمة المنسدلة (العاصمة أو هليوبليس)
+
+            if (isNaN(amount) || amount <= 0 || !description || !costCenter || !expenseDate || !userId) {
+                showStatusMessage(messageBox, "الرجاء إدخال مبلغ صحيح ووصف ومركز تكلفة وتاريخ، وتأكد من تسجيل الدخول.", 'error');
+                return;
+            }
+
+
+            submitButton.disabled = true;
+            submitButton.textContent = '... يتم التسجيل';
+
+            try {
+                // إضافة المستند إلى مجموعة المصروفات العامة
+                const expensesRef = collection(db, EXPENSES_COLLECTION_PATH);
+                await addDoc(expensesRef, {
+                    amount: amount,
+                    description: description,
+                    costCenter: costCenter, // حفظ القيمة الصحيحة (سواء المحددة أو الجديدة)
+                    expenseDate: expenseDate,
+                    recordedBy: userId,
+                    recordedByEmail: currentUsername,
+                    timestamp: serverTimestamp() // وقت تسجيل العملية على السيرفر
+                });
+
+                showStatusMessage(messageBox, "تم تسجيل المصروف بنجاح!", 'success');
+                form.reset();
+                setTodayDate(); // إعادة تعيين التاريخ إلى اليوم بعد التسجيل
+                costCenterInput.value = 'العاصمة'; // إعادة تعيين القائمة المنسدلة
+                toggleNewCostCenterInput(); // إعادة تهيئة حقل الإدخال الجديد
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                showStatusMessage(messageBox, `خطأ في تسجيل المصروف: ${error.message}`, 'error');
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'تسجيل المصروف';
+            }
+        }
+
+        /**
+         * الاستماع في الوقت الفعلي لتغيرات مجموعة المصروفات
+         */
+        function listenForExpenses() {
+            // يتم تشغيل هذه الدالة فقط للإداري
+            if (!db || currentUserRole !== 'admin') return;
+
+            // إيقاف أي استماع سابق قبل بدء استماع جديد
+            if (unsubscribeFromExpenses) {
+                unsubscribeFromExpenses();
+                unsubscribeFromExpenses = null;
+            }
+
+            const expensesRef = collection(db, EXPENSES_COLLECTION_PATH);
+            // ملاحظة: لا نستخدم orderBy في الاستعلام لتجنب مشاكل الفهرسة، وسنقوم بالفرز محليًا
+            const q = query(expensesRef);
+
+            // حفظ وظيفة إلغاء الاشتراك في المتغير
+            unsubscribeFromExpenses = onSnapshot(q, (querySnapshot) => {
+                loadingMessage.classList.add('hidden');
+
+                const expenses = [];
+                let total = 0;
+                const costCenterTotals = {}; // تجميع المصروفات حسب مركز التكلفة
+
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    expenses.push({ id: doc.id, ...data });
+
+                    if (typeof data.amount === 'number') {
+                        total += data.amount;
+
+                        // تجميع حسب مركز التكلفة
+                        const center = data.costCenter || 'غير محدد';
+                        costCenterTotals[center] = (costCenterTotals[center] || 0) + data.amount;
+                    }
+                });
+
+                // فرز المصروفات حسب التاريخ (الأحدث أولاً) محلياً
+                expenses.sort((a, b) => {
+                    const dateA = new Date(a.expenseDate);
+                    const dateB = new Date(b.expenseDate);
+
+                    // فرز تنازلي حسب التاريخ (الأحدث أولاً)
+                    if (dateA > dateB) return -1;
+                    if (dateA < dateB) return 1;
+
+                    // إذا كان نفس التاريخ، فرز تنازلي حسب وقت الإنشاء (timestamp)
+                    const tsA = a.timestamp?.seconds || 0;
+                    const tsB = b.timestamp?.seconds || 0;
+                    if (tsA > tsB) return -1;
+                    if (tsA < tsB) return 1;
+                    return 0;
+                });
+
+
+                // تمرير تجميعات المراكز مع البيانات
+                renderExpenses(expenses, total, costCenterTotals);
+            }, (error) => {
+                console.error("Error listening to expenses:", error);
+                // في حال حدوث خطأ أثناء الاتصال
+            });
+        }
+
+        /**
+         * عرض قائمة المصروفات المحدثة والإجمالي والتجميع حسب مركز التكلفة
+         * @param {Array<Object>} expenses - قائمة المصروفات
+         * @param {number} total - الإجمالي الكلي للمصروفات
+         * @param {Object} costCenterTotals - تجميع المصروفات حسب مركز التكلفة
+         */
+        function renderExpenses(expenses, total, costCenterTotals) {
+            totalExpensesDisplay.textContent = total.toFixed(2);
+
+            // 1. عرض ملخص مركز التكلفة
+            costCenterSummary.innerHTML = '';
+            const sortedCenters = Object.keys(costCenterTotals).sort();
+
+            if (sortedCenters.length > 0) {
+                sortedCenters.forEach(center => {
+                    const centerTotal = costCenterTotals[center];
+                    const summaryItem = document.createElement('div');
+                    summaryItem.className = 'flex justify-between items-center bg-gray-100 p-3 rounded-lg border-r-4 border-yellow-500';
+                    summaryItem.innerHTML = `
+                        <span class="text-gray-700 font-medium">${center}</span>
+                        <span class="text-lg font-bold text-yellow-700">${centerTotal.toFixed(2)}</span>
+                    `;
+                    costCenterSummary.appendChild(summaryItem);
+                });
+            } else {
+                 costCenterSummary.innerHTML = '<p class="text-center text-gray-500">لا توجد مراكز تكلفة مسجلة بعد.</p>';
+            }
+
+
+            // 2. عرض القائمة التفصيلية
+            expensesList.innerHTML = '';
+
+            if (expenses.length === 0) {
+                noExpensesMessage.classList.remove('hidden');
+                return;
+            } else {
+                noExpensesMessage.classList.add('hidden');
+            }
+
+            expenses.forEach(expense => {
+                // استخدام التاريخ المسجل في الحقل بدلاً من تاريخ تسجيله على السيرفر
+                const recordedDate = expense.expenseDate || '--';
+
+                // عرض اسم المستخدم
+                const recordedByDisplay = expense.recordedByEmail || expense.recordedBy;
+
+                // تمييز مصروفات المستخدم الحالي
+                const isCurrentUserExpense = expense.recordedBy === userId;
+                const itemClass = isCurrentUserExpense ?
+                                  'p-4 bg-indigo-50 rounded-lg border border-indigo-300 flex flex-col sm:flex-row justify-between items-start sm:items-center' :
+                                  'p-4 bg-gray-50 rounded-lg border border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center';
+
+                const listItem = document.createElement('div');
+                listItem.className = itemClass;
+
+                listItem.innerHTML = `
+                    <div class="mb-2 sm:mb-0">
+                        <p class="text-gray-900 font-medium">${expense.description}</p>
+                        <p class="text-xs text-gray-500 mt-1 flex flex-wrap items-center">
+                            <!-- عرض مركز التكلفة ببرج مميز -->
+                            <span class="font-semibold text-sm mr-4 mb-1 sm:mb-0 p-1 px-2 bg-yellow-100 text-yellow-800 rounded-md">
+                                ${expense.costCenter || 'غير محدد'}
+                            </span>
+                            <!-- عرض التاريخ المسجل في الحقل -->
+                            <span class="text-gray-500 ml-4">
+                                تاريخ المصروف: <span class="font-medium text-gray-700">${recordedDate}</span>
+                            </span>
+                            <!-- تفاصيل التسجيل -->
+                            <span class="text-gray-500">
+                                تم التسجيل بواسطة:
+                                <span class="font-medium ${isCurrentUserExpense ? 'text-indigo-600' : 'text-gray-700'}">${recordedByDisplay}</span>
+                                ${isCurrentUserExpense ? '<span class="mr-2 text-indigo-500">(أنت)</span>' : ''}
+                            </span>
+                        </p>
+                    </div>
+                    <span class="text-xl font-bold text-red-600 shrink-0">${expense.amount.toFixed(2)}</span>
+                `;
+                expensesList.appendChild(listItem);
+            });
+        }
+
+        // ربط الأحداث
+        window.onload = initFirebase;
+        loginButton.addEventListener('click', handleLogin);
+        logoutButton.addEventListener('click', handleLogout);
+        form.addEventListener('submit', handleFormSubmit);
+
+        // ** ربط حدث التغيير لمركز التكلفة لتفعيل حقل الإدخال الجديد **
+        costCenterInput.addEventListener('change', toggleNewCostCenterInput);
+
+        // تعيين التاريخ الافتراضي عند تحميل الصفحة لأول مرة
+        if(expenseDateInput) {
+            setTodayDate();
+        }
+
+    </script>
+</body>
+</html>
